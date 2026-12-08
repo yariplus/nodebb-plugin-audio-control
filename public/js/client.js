@@ -1,7 +1,11 @@
 $(document).ready(function () {
 	var $navplayer = $('#navplayer'), $audio, ajs;
 	if ($navplayer.length) {
-		require(['/plugins/nodebb-plugin-audio-control/public/vendor/audio.min.js'], function () {
+		// audio.js is a plain global script that finds its images relative to its own
+		// <script> tag, so it is loaded from the static dir rather than bundled.
+		var script = document.createElement('script');
+		script.src = config.relative_path + '/assets/plugins/nodebb-plugin-audio-control/public/vendor/audio.min.js';
+		script.onload = function () {
 			socket.on('audioUpdate', function (data) {
 				if (ajs) {
 					if (!ajs[0].element.paused) {
@@ -25,6 +29,7 @@ $(document).ready(function () {
 			});
 
 			socket.emit('plugins.AudioControl.initPlayer');
-		});
+		};
+		document.head.appendChild(script);
 	}
 });

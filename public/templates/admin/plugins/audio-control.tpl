@@ -1,23 +1,15 @@
-<form id="audio-control" class="col-lg-9 col-md-12">
-    <div class="form-group">
-        <label class="form-label h3">Audio Source</label>
-        <input class="form-control" type="text" data-key="source"></input>
-        <br>
-        <button class="form-control btn btn-success" type="button" id="save">Set source and update clients.</input>
-    </div>
-</form>
+<div class="acp-page-container">
+	<!-- IMPORT admin/partials/settings/header.tpl -->
 
-<script type="text/javascript">
-
-require(['settings'], function(settings) {
-
-    settings.sync('audio-control', $('#audio-control'));
-
-    $('#save').click(function (event) {
-        settings.persist('audio-control', $('#audio-control'), function(){
-            socket.emit('admin.settings.syncAudioControl');
-        });
-    });
-});
-
-</script>
+	<div class="row m-0">
+		<div id="spy-container" class="col-12 col-md-8 px-0 mb-4" tabindex="0">
+			<form role="form" id="audio-control">
+				<div class="mb-3">
+					<label class="form-label" for="source">Audio Source</label>
+					<input class="form-control" type="text" id="source" data-key="source">
+					<p class="form-text">Saving sets the source and updates connected clients.</p>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
