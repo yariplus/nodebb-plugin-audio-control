@@ -7,8 +7,10 @@
     padding: 7px;
 }
 
+// Hide the nav item's own icon and label, leaving only the player.
+// !important: the theme lays these out with Bootstrap's d-flex utility.
 #main-nav a#navplayer > i, #main-nav a#navplayer > span {
-    display: none;
+    display: none !important;
 }
 
 a .audiojs > .play-pause {

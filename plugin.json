@@ -9,10 +9,12 @@
     "scripts": [
         "public/js/client.js"
     ],
-    "less": [
-        "public/less/style.less"
+    "scss": [
+        "public/scss/style.scss"
     ],
-    "library": "./library.js",
+    "modules": {
+        "../admin/plugins/audio-control.js": "./public/js/admin.js"
+    },
     "hooks": [
         { "hook": "static:app.load", "method": "load" },
         { "hook": "filter:admin.header.build", "method": "adminHeader" },

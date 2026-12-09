@@ -4,14 +4,14 @@ const Settings   = require.main.require('./src/settings')
 const Sockets    = require.main.require('./src/socket.io/index')
 const SioPlugins = require.main.require('./src/socket.io/plugins')
 const SioAdmin   = require.main.require('./src/socket.io/admin')
+const routeHelpers = require.main.require('./src/routes/helpers')
 
 let settings = {}
 
 exports.load = ({app, router, middleware}) => { return new Promise((resolve, reject) => {
-	const render = (req, res, next) => res.render('admin/plugins/audio-control', { })
+	const render = (req, res, next) => res.render('admin/plugins/audio-control', { title: 'Audio Control' })
 
-	router.get('/admin/plugins/audio-control', middleware.admin.buildHeader, render)
-	router.get('/api/admin/plugins/audio-control', render)
+	routeHelpers.setupAdminPageRoute(router, '/admin/plugins/audio-control', render)
 	router.get('/audio-control/config', (req, res) => res.status(200))
 
 	const defaultSettings = { 'source': '' }
@@ -20,7 +20,7 @@ exports.load = ({app, router, middleware}) => { return new Promise((resolve, rej
 
 	SioAdmin.settings.syncAudioControl = function () {
 		settings.sync(function () {
-			Sockets.in("online_users").emit('audioUpdate', {source: this.cfg._.source})
+			Sockets.in("online_users").emit('audioUpdate', {source: settings.get('source')})
 		})
 	}
 
