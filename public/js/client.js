@@ -1,48 +1,191 @@
-$(document).ready(function () {
-	var $navplayer = $('#navplayer'), $audio, ajs;
-	var player = config.audioControl || {};
+'use strict';
 
-	if (!$navplayer.length) {
-		return;
+// One audio element for the whole session, so the sound carries on while the
+// reader moves between pages. The navigation item and any Audio Control
+// widgets are views of it.
+(function () {
+	const audio = new Audio();
+	audio.preload = 'none';
+
+	let player = { sources: [], stream: false, title: '' };
+	let index = 0;
+
+	try {
+		const volume = parseFloat(window.localStorage.getItem('audio-control:volume'));
+		if (volume >= 0 && volume <= 1) {
+			audio.volume = volume;
+		}
+	} catch (err) {
+		// Storage is not available; keep the default volume.
 	}
 
-	function load(source) {
-		ajs[0].load(source);
+	const current = () => player.sources[index] || '';
+
+	// "https://example.org/music/My%20Song.mp3" -> "My Song"
+	function trackName(source) {
+		let name = String(source).split(/[?#]/)[0].split('/').filter(Boolean).pop() || '';
+		try {
+			name = decodeURIComponent(name);
+		} catch (err) {
+			// Not valid percent-encoding; show it as it is.
+		}
+		return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ') || String(source);
 	}
 
-	// audio.js is a plain global script that finds its images relative to its own
-	// <script> tag, so it is loaded from the static dir rather than bundled.
-	var script = document.createElement('script');
-	script.src = config.relative_path + '/assets/plugins/nodebb-plugin-audio-control/public/vendor/audio.min.js';
-	script.onload = function () {
-		// An admin saved the settings.
-		socket.on('audioUpdate', function (data) {
-			player = data || {};
-			if (!ajs) {
-				return;
+	function label() {
+		if (!player.sources.length) {
+			return '';
+		}
+		// A title of its own names the whole player; in a playlist the track is worth showing too.
+		if (player.title && player.sources.length > 1) {
+			return player.title + ': ' + trackName(current());
+		}
+		return player.title || trackName(current());
+	}
+
+	function render() {
+		const playing = !audio.paused;
+		const empty = !player.sources.length;
+		const icon = 'fa fa-fw ' + (playing ? 'fa-pause' : 'fa-play');
+		const text = label();
+		const action = playing ? 'Pause' : 'Play';
+
+		// The theme can render the navigation more than once (sidebar, mobile bar).
+		document.querySelectorAll('[id="navplayer"]').forEach(function (link) {
+			const i = link.querySelector('i.fa');
+			const span = link.querySelector('.nav-text');
+			if (span && !link.dataset.audioControlText) {
+				link.dataset.audioControlText = span.textContent;
 			}
+			if (i) {
+				i.className = icon;
+			}
+			if (span) {
+				span.textContent = text || link.dataset.audioControlText || '';
+			}
+			link.setAttribute('aria-label', text ? action + ': ' + text : action);
+			link.classList.toggle('audio-control-empty', empty);
+		});
 
-			var playing = !ajs[0].element.paused;
-			load(player.source);
+		document.querySelectorAll('.audio-control-widget').forEach(function (widget) {
+			const toggle = widget.querySelector('.audio-control-toggle');
+			toggle.querySelector('i').className = icon;
+			toggle.setAttribute('aria-label', action);
+			toggle.disabled = empty;
+			widget.querySelector('.audio-control-title').textContent = text;
+			widget.querySelector('.audio-control-prev').hidden = player.sources.length < 2;
+			widget.querySelector('.audio-control-next').hidden = player.sources.length < 2;
+			widget.querySelector('.audio-control-volume').value = audio.volume;
+			widget.classList.toggle('audio-control-empty', empty);
+		});
+	}
+
+	function play() {
+		if (!current()) {
+			return;
+		}
+		if (audio.getAttribute('src') !== current()) {
+			audio.src = current();
+		}
+		// A single source repeats; a playlist moves on when a track ends.
+		audio.loop = player.sources.length === 1;
+		audio.play().catch(render);
+	}
+
+	function pause() {
+		audio.pause();
+		// A paused live stream keeps what it has buffered and would resume from
+		// there, behind the broadcast. Setting the source again drops it.
+		if (player.stream && current()) {
+			audio.src = current();
+		}
+	}
+
+	function toggle() {
+		if (audio.paused) {
+			play();
+		} else {
+			pause();
+		}
+	}
+
+	function step(by) {
+		const count = player.sources.length;
+		if (count < 2) {
+			return;
+		}
+		const wasPlaying = !audio.paused;
+		index = (index + by + count) % count;
+		audio.src = current();
+		if (wasPlaying) {
+			play();
+		}
+		render();
+	}
+
+	function configure(data) {
+		const playing = !audio.paused;
+		const before = current();
+
+		player = {
+			sources: Array.isArray(data && data.sources) ? data.sources.map(String).filter(Boolean) : [],
+			stream: !!(data && data.stream),
+			title: String((data && data.title) || ''),
+		};
+
+		// Stay on the track that is playing if the new list still has it.
+		index = Math.max(0, player.sources.indexOf(before));
+
+		if (!current()) {
+			audio.pause();
+			audio.removeAttribute('src');
+		} else if (current() !== before) {
+			audio.src = current();
 			if (playing) {
-				ajs[0].play();
+				play();
 			}
-		});
+		}
+		audio.loop = player.sources.length === 1;
+		render();
+	}
 
-		$audio = $('<audio preload="none"/>');
-		$audio.appendTo($navplayer);
-		audiojs.events.ready(function () {
-			ajs = audiojs.createAll({ preload: false, loop: true });
-			load(player.source);
+	audio.addEventListener('play', render);
+	audio.addEventListener('pause', render);
+	audio.addEventListener('error', render);
+	audio.addEventListener('ended', function () {
+		if (player.sources.length > 1) {
+			index = (index + 1) % player.sources.length;
+			play();
+		}
+		render();
+	});
 
-			// A paused live stream keeps what it has buffered and would resume
-			// from there, behind the broadcast. Loading the source again drops it.
-			ajs[0].element.addEventListener('pause', function () {
-				if (player.stream && !ajs[0].element.ended) {
-					load(player.source);
-				}
-			});
-		});
-	};
-	document.head.appendChild(script);
-});
+	$(document).on('click', '[id="navplayer"]', function (event) {
+		event.preventDefault();
+		// Keep NodeBB from treating the click as a link to a forum page.
+		event.stopPropagation();
+		toggle();
+	});
+	$(document).on('click', '.audio-control-toggle', toggle);
+	$(document).on('click', '.audio-control-next', function () { step(1); });
+	$(document).on('click', '.audio-control-prev', function () { step(-1); });
+	$(document).on('input', '.audio-control-volume', function () {
+		audio.volume = parseFloat(this.value);
+		try {
+			window.localStorage.setItem('audio-control:volume', String(audio.volume));
+		} catch (err) {
+			// Storage is not available; the volume lasts for this page only.
+		}
+		render();
+	});
+
+	$(document).ready(function () {
+		configure(config.audioControl);
+
+		// An admin saved the settings.
+		socket.on('audioUpdate', configure);
+	});
+
+	// Widgets and the navigation are drawn again on these.
+	$(window).on('action:ajaxify.end action:widgets.loaded', render);
+}());

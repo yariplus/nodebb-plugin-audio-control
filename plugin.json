@@ -3,9 +3,6 @@
     "name": "NodeBB Plugin Audio Control",
     "description": "Add a play/pause style player to the navbar for adding audio streams or music.",
     "url": "https://github.com/yariplus/nodebb-plugin-audio-control",
-    "staticDirs": {
-        "public": "./public"
-    },
     "scripts": [
         "public/js/client.js"
     ],
@@ -19,7 +16,9 @@
         { "hook": "static:app.load", "method": "load" },
         { "hook": "filter:admin.header.build", "method": "adminHeader" },
         { "hook": "filter:config.get", "method": "configGet" },
-        { "hook": "filter:navigation.available", "method": "addNavigation" }
+        { "hook": "filter:navigation.available", "method": "addNavigation" },
+        { "hook": "filter:widgets.getWidgets", "method": "getWidgets" },
+        { "hook": "filter:widget.render:audio-control", "method": "renderWidget" }
     ],
     "templates": "./public/templates"
 }

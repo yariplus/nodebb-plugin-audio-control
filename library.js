@@ -6,14 +6,16 @@ const SioAdmin   = require.main.require('./src/socket.io/admin')
 const routeHelpers = require.main.require('./src/routes/helpers')
 
 let settings = {}
+let app
 
-exports.load = ({app, router, middleware}) => { return new Promise((resolve, reject) => {
-	const render = (req, res, next) => res.render('admin/plugins/audio-control', { title: 'Audio Control' })
+exports.load = async (params) => {
+	app = params.app
 
-	routeHelpers.setupAdminPageRoute(router, '/admin/plugins/audio-control', render)
-	router.get('/audio-control/config', (req, res) => res.status(200))
+	const render = (req, res) => res.render('admin/plugins/audio-control', { title: 'Audio Control' })
 
-	const defaultSettings = { 'source': '', 'type': 'file' }
+	routeHelpers.setupAdminPageRoute(params.router, '/admin/plugins/audio-control', render)
+
+	const defaultSettings = { 'source': '', 'type': 'file', 'title': '' }
 
 	settings = new Settings('audio-control', '0.0.1', defaultSettings)
 
@@ -23,18 +25,18 @@ exports.load = ({app, router, middleware}) => { return new Promise((resolve, rej
 			Sockets.server.emit('audioUpdate', playerConfig())
 		})
 	}
+}
 
-	resolve()
-})}
-
+// The source setting holds one address per line. More than one is a playlist.
 function playerConfig () {
 	return {
-		source: String(settings.get('source') || ''),
+		sources: String(settings.get('source') || '').split(/[\r\n]+/).map(line => line.trim()).filter(Boolean),
 		stream: settings.get('type') === 'stream',
+		title: String(settings.get('title') || '').trim(),
 	}
 }
 
-// The player reads its source from the page's config, so it also works for
+// The player reads its sources from the page's config, so it also works for
 // guests, who cannot be sent a message of their own over the socket.
 exports.configGet = async (config) => {
 	config.audioControl = playerConfig()
@@ -42,17 +44,17 @@ exports.configGet = async (config) => {
 	return config
 }
 
-exports.adminHeader = (header) => { return new Promise((resolve, reject) => {
+exports.adminHeader = async (header) => {
 	header.plugins.push({
 		"route": '/plugins/audio-control',
 		"icon": 'fa-volume-up',
 		"name": 'Audio Control',
 	})
 
-	resolve(header)
-})}
+	return header
+}
 
-exports.addNavigation = (header) => { return new Promise((resolve, reject) => {
+exports.addNavigation = async (header) => {
 	header.push({
 		'id': 'navplayer',
 		'class': '',
@@ -62,7 +64,23 @@ exports.addNavigation = (header) => { return new Promise((resolve, reject) => {
 		'iconClass': 'fa-music',
 	})
 
-	resolve(header)
-})}
+	return header
+}
 
+exports.getWidgets = async (widgets) => {
+	widgets.push({
+		widget: 'audio-control',
+		name: 'Audio Control',
+		description: 'The audio player, with its track title, playlist buttons and volume.',
+		content: await app.renderAsync('admin/widgets/audio-control', {}),
+	})
 
+	return widgets
+}
+
+// The client fills the widget in: see public/js/client.js.
+exports.renderWidget = async (widget) => {
+	widget.html = await app.renderAsync('widgets/audio-control', {})
+
+	return widget
+}
