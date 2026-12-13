@@ -18,6 +18,7 @@
     "hooks": [
         { "hook": "static:app.load", "method": "load" },
         { "hook": "filter:admin.header.build", "method": "adminHeader" },
+        { "hook": "filter:config.get", "method": "configGet" },
         { "hook": "filter:navigation.available", "method": "addNavigation" }
     ],
     "templates": "./public/templates"

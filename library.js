@@ -2,7 +2,6 @@
 
 const Settings   = require.main.require('./src/settings')
 const Sockets    = require.main.require('./src/socket.io/index')
-const SioPlugins = require.main.require('./src/socket.io/plugins')
 const SioAdmin   = require.main.require('./src/socket.io/admin')
 const routeHelpers = require.main.require('./src/routes/helpers')
 
@@ -14,25 +13,34 @@ exports.load = ({app, router, middleware}) => { return new Promise((resolve, rej
 	routeHelpers.setupAdminPageRoute(router, '/admin/plugins/audio-control', render)
 	router.get('/audio-control/config', (req, res) => res.status(200))
 
-	const defaultSettings = { 'source': '' }
+	const defaultSettings = { 'source': '', 'type': 'file' }
 
 	settings = new Settings('audio-control', '0.0.1', defaultSettings)
 
 	SioAdmin.settings.syncAudioControl = function () {
 		settings.sync(function () {
-			Sockets.in("online_users").emit('audioUpdate', {source: settings.get('source')})
+			// To everyone connected, guests included.
+			Sockets.server.emit('audioUpdate', playerConfig())
 		})
-	}
-
-	SioPlugins.AudioControl = { }
-	SioPlugins.AudioControl.initPlayer = function (socket) {
-		if (socket.uid) {
-			Sockets.in('uid_' + socket.uid).emit('audioInit', {source: settings.get('source')})
-		}
 	}
 
 	resolve()
 })}
+
+function playerConfig () {
+	return {
+		source: String(settings.get('source') || ''),
+		stream: settings.get('type') === 'stream',
+	}
+}
+
+// The player reads its source from the page's config, so it also works for
+// guests, who cannot be sent a message of their own over the socket.
+exports.configGet = async (config) => {
+	config.audioControl = playerConfig()
+
+	return config
+}
 
 exports.adminHeader = (header) => { return new Promise((resolve, reject) => {
 	header.plugins.push({
