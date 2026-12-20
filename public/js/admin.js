@@ -18,7 +18,7 @@ define('admin/plugins/audio-control', ['settings'], function (settings) {
 				// Send the new settings to everyone connected.
 				socket.emit('admin.settings.syncAudioControl');
 				require(['alerts'], function (alerts) {
-					alerts.success('Settings saved.');
+					alerts.success('[[admin/admin:changes-saved-message]]');
 				});
 			});
 		});

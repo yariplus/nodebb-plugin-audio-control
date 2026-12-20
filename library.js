@@ -5,15 +5,38 @@ const meta       = require.main.require('./src/meta')
 const Sockets    = require.main.require('./src/socket.io/index')
 const SioAdmin   = require.main.require('./src/socket.io/admin')
 const routeHelpers = require.main.require('./src/routes/helpers')
+const translator = require.main.require('./src/translator')
+const user       = require.main.require('./src/user')
 
 const HASH = 'audio-control'
 
 let app
 
+// Translated on the server and passed to the templates as labels, which
+// works on every NodeBB 4 release: 4.14 stopped translating [[...]] tokens
+// left in a rendered page, and older releases have no tx() helper.
+const ACP_LABELS = ['source', 'source-help', 'title', 'title-help', 'type', 'type-file', 'type-stream', 'type-help']
+const WIDGET_LABELS = ['previous', 'play', 'next', 'volume']
+
+async function labels (keys, lang) {
+	const out = {}
+	await Promise.all(keys.map(async (key) => {
+		const name = key.replace(/-([a-z])/g, (m, c) => c.toUpperCase())
+		out[name] = await translator.translate(`[[audio-control:${key}]]`, lang)
+	}))
+	return out
+}
+
 exports.load = async (params) => {
 	app = params.app
 
-	const render = (req, res) => res.render('admin/plugins/audio-control', { title: 'Audio Control' })
+	const render = async (req, res) => {
+		const { acpLang } = await user.getSettings(req.uid)
+		res.render('admin/plugins/audio-control', {
+			title: await translator.translate('[[audio-control:name]]', acpLang),
+			labels: await labels(ACP_LABELS, acpLang),
+		})
+	}
 
 	routeHelpers.setupAdminPageRoute(params.router, '/admin/plugins/audio-control', render)
 
@@ -86,8 +109,8 @@ exports.addNavigation = async (header) => {
 		'id': 'navplayer',
 		'class': '',
 		'route': "#",
-		'text': 'Audio Control',
-		'title': '',
+		'text': '[[audio-control:name]]',
+		'title': '[[audio-control:name]]',
 		'iconClass': 'fa-music',
 	})
 
@@ -97,9 +120,12 @@ exports.addNavigation = async (header) => {
 exports.getWidgets = async (widgets) => {
 	widgets.push({
 		widget: 'audio-control',
+		// The widgets page shows these as they are, untranslated.
 		name: 'Audio Control',
 		description: 'The audio player, with its track title, playlist buttons and volume.',
-		content: await app.renderAsync('admin/widgets/audio-control', {}),
+		content: await app.renderAsync('admin/widgets/audio-control', {
+			labels: await labels(['widget-help'], meta.config.defaultLang),
+		}),
 	})
 
 	return widgets
@@ -107,7 +133,10 @@ exports.getWidgets = async (widgets) => {
 
 // The client fills the widget in: see public/js/client.js.
 exports.renderWidget = async (widget) => {
-	widget.html = await app.renderAsync('widgets/audio-control', {})
+	const { userLang } = await user.getSettings(widget.uid)
+	widget.html = await app.renderAsync('widgets/audio-control', {
+		labels: await labels(WIDGET_LABELS, userLang),
+	})
 
 	return widget
 }

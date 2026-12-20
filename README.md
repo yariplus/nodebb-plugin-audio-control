@@ -18,3 +18,7 @@ NodeBB 4.0.0 or greater.
 The navigation item and the widgets control the same audio, and it keeps playing while the reader moves between pages.
 
 The title shown is the **Title** setting, or the name of the file that is playing when that is empty.
+
+## Translations
+
+The strings are in `languages/en-GB/audio-control.json`. To add a language, copy that file to `languages/<code>/audio-control.json` (for example `languages/fr/audio-control.json`), translate the values, and rebuild NodeBB.
