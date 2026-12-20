@@ -23,6 +23,18 @@
 
 	const MAX_RETRIES = 5;
 
+	// iOS and iPadOS ignore a page's volume and always report 1: the hardware
+	// buttons set it. Hide the slider there, since it would do nothing.
+	const canSetVolume = (function () {
+		try {
+			const probe = new Audio();
+			probe.volume = 0.5;
+			return probe.volume === 0.5;
+		} catch (err) {
+			return false;
+		}
+	}());
+
 	try {
 		const volume = parseFloat(window.localStorage.getItem('audio-control:volume'));
 		if (volume >= 0 && volume <= 1) {
@@ -92,7 +104,9 @@
 			widget.querySelector('.audio-control-title').textContent = text;
 			widget.querySelector('.audio-control-prev').hidden = player.sources.length < 2;
 			widget.querySelector('.audio-control-next').hidden = player.sources.length < 2;
-			widget.querySelector('.audio-control-volume').value = audio.volume;
+			const volume = widget.querySelector('.audio-control-volume');
+			volume.hidden = !canSetVolume;
+			volume.value = audio.volume;
 			widget.classList.toggle('audio-control-empty', empty);
 			widget.classList.toggle('audio-control-error', broken);
 		});
