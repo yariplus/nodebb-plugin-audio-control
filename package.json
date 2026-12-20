@@ -3,6 +3,15 @@
   "version": "0.2.0",
   "description": "Add a play/pause style player to the navbar for adding audio streams or music.",
   "main": "library.js",
+  "files": [
+    "library.js",
+    "plugin.json",
+    "languages/",
+    "public/"
+  ],
+  "scripts": {
+    "lint": "eslint ."
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/yariplus/nodebb-plugin-audio-control"
@@ -18,16 +27,17 @@
     "name": "yariplus",
     "email": "tafike@gmail.com"
   },
-  "license": "CC0",
+  "license": "CC0-1.0",
   "bugs": {
     "url": "https://github.com/yariplus/nodebb-plugin-audio-control/issues"
   },
-  "readme": "",
-  "readmeFilename": "README.md",
-  "dependencies": {},
+  "homepage": "https://github.com/yariplus/nodebb-plugin-audio-control",
   "nbbpm": {
     "compatibility": "^4.0.0"
   },
-  "homepage": "https://github.com/yariplus/nodebb-plugin-audio-control",
-  "devDependencies": {}
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
 }
