@@ -1,8 +1,7 @@
 'use strict';
 
-// One audio element for the whole session, so the sound carries on while the
-// reader moves between pages. The navigation item and any Audio Control
-// widgets are views of it.
+// A single audio element for the whole session, so playback keeps going when
+// the user changes pages. The navbar button and any widgets all control it.
 (function () {
 	const audio = new Audio();
 	audio.preload = 'none';
@@ -10,30 +9,30 @@
 	let player = { sources: [], stream: false, title: '' };
 	let index = 0;
 
-	// Whether the reader asked for sound, so that an error while playing can
-	// be recovered from, and an error while paused is left alone.
+	// True when the user pressed play. We only try to recover from errors
+	// while this is set; errors while paused are ignored.
 	let wanted = false;
-	// Tracks that failed in a row, so a playlist where nothing plays stops.
+	// Consecutive failed tracks, so we give up if nothing in the playlist works.
 	let failures = 0;
-	// Reconnection attempts for a live stream that dropped.
+	// Reconnect attempts after a live stream drops.
 	let retries = 0;
 	let retryTimer = null;
-	// Why the player stopped, shown until it plays again.
+	// Error key to show until playback works again.
 	let failed = '';
 
 	const MAX_RETRIES = 5;
 
-	// English until the forum's translations arrive.
+	// English fallbacks, replaced once the translations load.
 	const strings = {
 		play: 'Play',
 		pause: 'Pause',
-		'error-load': 'This source could not be loaded',
+		'error-load': 'Couldn\'t load this source',
 		'error-playback': 'Playback failed',
-		'error-stream-stopped': 'The stream stopped',
+		'error-stream-stopped': 'The stream cut out',
 	};
 
-	// iOS and iPadOS ignore a page's volume and always report 1: the hardware
-	// buttons set it. Hide the slider there, since it would do nothing.
+	// iOS ignores page volume (it's always 1, set by the hardware buttons), so
+	// hide the slider there.
 	const canSetVolume = (function () {
 		try {
 			const probe = new Audio();
@@ -50,7 +49,7 @@
 			audio.volume = volume;
 		}
 	} catch (err) {
-		// Storage is not available; keep the default volume.
+		// No localStorage, so use the default volume.
 	}
 
 	const current = () => player.sources[index] || '';
@@ -61,7 +60,7 @@
 		try {
 			name = decodeURIComponent(name);
 		} catch (err) {
-			// Not valid percent-encoding; show it as it is.
+			// Bad percent-encoding, so show it as-is.
 		}
 		return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ') || String(source);
 	}
@@ -70,7 +69,7 @@
 		if (!player.sources.length) {
 			return '';
 		}
-		// A title of its own names the whole player; in a playlist the track is worth showing too.
+		// With a custom title, also show the track name when there's a playlist.
 		if (player.title && player.sources.length > 1) {
 			return player.title + ': ' + trackName(current());
 		}
@@ -85,7 +84,7 @@
 		const text = label();
 		const action = (playing ? strings.pause : strings.play) + (broken ? ' (' + strings[failed] + ')' : '');
 
-		// The theme can render the navigation more than once (sidebar, mobile bar).
+		// Themes can render the nav more than once (sidebar, mobile bar).
 		document.querySelectorAll('[id="navplayer"]').forEach(function (link) {
 			const i = link.querySelector('i.fa');
 			const span = link.querySelector('.nav-text');
@@ -136,21 +135,21 @@
 		if (audio.getAttribute('src') !== current()) {
 			audio.src = current();
 		}
-		// A single file repeats; a playlist moves on when a track ends. A live
-		// stream never loops: when it ends it is reconnected instead.
+		// Loop a single file. Playlists advance on 'ended', and live streams
+		// reconnect instead of looping.
 		audio.loop = player.sources.length === 1 && !player.stream;
 		audio.play().catch(function (err) {
 			if (err && err.name === 'NotAllowedError') {
-				// The browser wants a click first. Nothing is wrong with the source.
+				// Autoplay blocked until the user clicks. Not a source problem.
 				wanted = false;
 			}
-			// Other failures also raise an "error" event, handled below; an
-			// AbortError only means the source changed before it started.
+			// Real failures fire the 'error' event too, which is handled below.
+			// AbortError just means the source changed before playback began.
 			render();
 		});
 	}
 
-	// The source could not be played, or a stream dropped.
+	// Called when a source fails to play or a stream drops.
 	function recover(reason) {
 		if (!wanted || !current()) {
 			return render();
@@ -177,7 +176,7 @@
 		}
 		wanted = false;
 		failed = reason;
-		// After a load error the element still reports that it is playing.
+		// The element still thinks it's playing after a load error.
 		audio.pause();
 		render();
 	}
@@ -186,8 +185,8 @@
 		wanted = false;
 		clearRetry();
 		audio.pause();
-		// A paused live stream keeps what it has buffered and would resume from
-		// there, behind the broadcast. Setting the source again drops it.
+		// Otherwise a paused stream resumes from its buffer, behind the live
+		// broadcast. Resetting the src clears the buffer.
 		if (player.stream && current()) {
 			audio.src = current();
 		}
@@ -227,7 +226,7 @@
 			title: String((data && data.title) || ''),
 		};
 
-		// Stay on the track that is playing if the new list still has it.
+		// Keep the current track if it's still in the new list.
 		index = Math.max(0, player.sources.indexOf(before));
 
 		if (!current()) {
@@ -256,7 +255,7 @@
 		render();
 	});
 	audio.addEventListener('error', function () {
-		// Setting the source again after pausing a stream can leave none to load.
+		// Resetting the src on pause can fire this with nothing loaded. Ignore it.
 		if (!audio.getAttribute('src')) {
 			return;
 		}
@@ -267,7 +266,7 @@
 	});
 	audio.addEventListener('ended', function () {
 		if (player.stream) {
-			// A live stream does not end on its own: it dropped.
+			// Live streams don't end on their own, so it dropped.
 			return recover('error-stream-stopped');
 		}
 		if (player.sources.length > 1) {
@@ -277,10 +276,9 @@
 		render();
 	});
 
-	// Listen in the capture phase: ajaxify handles links on document.body, so a
-	// handler that waits for the click to bubble runs too late to stop it. On a
-	// forum in a subfolder the item's link is "/forum#", which ajaxify would
-	// follow to the home page.
+	// Use the capture phase. ajaxify listens on document.body, so a bubbling
+	// handler would be too late to stop it. On a forum in a subfolder the link
+	// is "/forum#", and ajaxify would navigate to the home page.
 	document.addEventListener('click', function (event) {
 		const link = event.target.closest && event.target.closest('[id="navplayer"]');
 		if (!link) {
@@ -298,7 +296,7 @@
 		try {
 			window.localStorage.setItem('audio-control:volume', String(audio.volume));
 		} catch (err) {
-			// Storage is not available; the volume lasts for this page only.
+			// No localStorage, so the volume won't be remembered.
 		}
 		render();
 	});
@@ -316,14 +314,14 @@
 				});
 				render();
 			}).catch(function () {
-				// Keep the English strings.
+				// Keep the English fallbacks.
 			});
 		});
 
-		// An admin saved the settings.
+		// Sent when an admin saves the settings.
 		socket.on('audioUpdate', configure);
 	});
 
-	// Widgets and the navigation are drawn again on these.
+	// Widgets and the nav get re-rendered on these, so update them.
 	$(window).on('action:ajaxify.end action:widgets.loaded', render);
 }());
