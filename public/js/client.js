@@ -21,6 +21,10 @@
 	let failed = '';
 
 	const MAX_RETRIES = 5;
+	// A stream has to play this long before its retry count starts again.
+	// Otherwise one that connects and drops straight away is retried forever.
+	const STEADY_MS = 30000;
+	let steadyTimer = null;
 
 	// English fallbacks, replaced once the translations load.
 	const strings = {
@@ -54,6 +58,26 @@
 
 	const current = () => player.sources[index] || '';
 
+	// Page content can carry any id or class: posts when HTML is allowed,
+	// descriptions of remote categories, chats. So not everything that matches
+	// is the player. The navigation is drawn outside #content (the part ajaxify
+	// replaces), and the other places other people's content shows up are below.
+	const NOT_NAV = '#content, .chat-modal, [component="chat/message/body"], [component="post/content"], .composer, .modal';
+
+	function isNavButton(el) {
+		return !el.closest(NOT_NAV);
+	}
+
+	function navButtons() {
+		return Array.prototype.filter.call(document.querySelectorAll('[id="navplayer"]'), isNavButton);
+	}
+
+	// The widget's root is an <audio-control-widget> element. Post sanitizing
+	// removes tags it doesn't know, so content can't fake one.
+	function widgets() {
+		return document.querySelectorAll('audio-control-widget');
+	}
+
 	// "https://example.org/music/My%20Song.mp3" -> "My Song"
 	function trackName(source) {
 		let name = String(source).split(/[?#]/)[0].split('/').filter(Boolean).pop() || '';
@@ -85,7 +109,7 @@
 		const action = (playing ? strings.pause : strings.play) + (broken ? ' (' + strings[failed] + ')' : '');
 
 		// Themes can render the nav more than once (sidebar, mobile bar).
-		document.querySelectorAll('[id="navplayer"]').forEach(function (link) {
+		navButtons().forEach(function (link) {
 			const i = link.querySelector('i.fa');
 			const span = link.querySelector('.nav-text');
 			if (span && !link.dataset.audioControlText) {
@@ -103,16 +127,27 @@
 			link.classList.toggle('audio-control-error', broken);
 		});
 
-		document.querySelectorAll('.audio-control-widget').forEach(function (widget) {
+		widgets().forEach(function (widget) {
 			const toggle = widget.querySelector('.audio-control-toggle');
-			toggle.querySelector('i').className = icon;
+			const title = widget.querySelector('.audio-control-title');
+			const prev = widget.querySelector('.audio-control-prev');
+			const next = widget.querySelector('.audio-control-next');
+			const volume = widget.querySelector('.audio-control-volume');
+			// Skip it if a theme or plugin changed the markup, rather than throw
+			// and leave every other player on the page out of date.
+			if (!toggle || !title || !prev || !next || !volume) {
+				return;
+			}
+			const i = toggle.querySelector('i');
+			if (i) {
+				i.className = icon;
+			}
 			toggle.setAttribute('aria-label', action);
 			toggle.setAttribute('title', broken ? strings[failed] : '');
 			toggle.disabled = empty;
-			widget.querySelector('.audio-control-title').textContent = text;
-			widget.querySelector('.audio-control-prev').hidden = player.sources.length < 2;
-			widget.querySelector('.audio-control-next').hidden = player.sources.length < 2;
-			const volume = widget.querySelector('.audio-control-volume');
+			title.textContent = text;
+			prev.hidden = player.sources.length < 2;
+			next.hidden = player.sources.length < 2;
 			volume.hidden = !canSetVolume;
 			volume.value = audio.volume;
 			widget.classList.toggle('audio-control-empty', empty);
@@ -123,6 +158,11 @@
 	function clearRetry() {
 		clearTimeout(retryTimer);
 		retryTimer = null;
+	}
+
+	function clearSteady() {
+		clearTimeout(steadyTimer);
+		steadyTimer = null;
 	}
 
 	function play() {
@@ -151,12 +191,14 @@
 
 	// Called when a source fails to play or a stream drops.
 	function recover(reason) {
+		clearSteady();
 		if (!wanted || !current()) {
 			return render();
 		}
 		if (player.stream && retries < MAX_RETRIES) {
-			// 1s, 2s, 4s, 8s, 16s.
-			const delay = 1000 * Math.pow(2, retries);
+			// About 1s, 2s, 4s, 8s, 16s. The random part spreads listeners out,
+			// so they don't all reconnect at the same moment when a stream drops.
+			const delay = 1000 * Math.pow(2, retries) * (0.5 + Math.random());
 			retries += 1;
 			clearRetry();
 			retryTimer = setTimeout(function () {
@@ -184,6 +226,7 @@
 	function pause() {
 		wanted = false;
 		clearRetry();
+		clearSteady();
 		audio.pause();
 		// Otherwise a paused stream resumes from its buffer, behind the live
 		// broadcast. Resetting the src clears the buffer.
@@ -249,9 +292,15 @@
 	audio.addEventListener('play', render);
 	audio.addEventListener('pause', render);
 	audio.addEventListener('playing', function () {
-		failures = 0;
-		retries = 0;
 		failed = '';
+		// Only count it as working once it has kept playing for a while. A
+		// source that starts and then fails right away still uses up retries.
+		clearSteady();
+		steadyTimer = setTimeout(function () {
+			steadyTimer = null;
+			failures = 0;
+			retries = 0;
+		}, STEADY_MS);
 		render();
 	});
 	audio.addEventListener('error', function () {
@@ -269,6 +318,9 @@
 			// Live streams don't end on their own, so it dropped.
 			return recover('error-stream-stopped');
 		}
+		// The track played to the end, so it worked.
+		clearSteady();
+		failures = 0;
 		if (player.sources.length > 1) {
 			index = (index + 1) % player.sources.length;
 			play();
@@ -281,18 +333,22 @@
 	// is "/forum#", and ajaxify would navigate to the home page.
 	document.addEventListener('click', function (event) {
 		const link = event.target.closest && event.target.closest('[id="navplayer"]');
-		if (!link) {
+		if (!link || !isNavButton(link)) {
 			return;
 		}
 		event.preventDefault();
 		event.stopPropagation();
 		toggle();
 	}, true);
-	$(document).on('click', '.audio-control-toggle', toggle);
-	$(document).on('click', '.audio-control-next', function () { step(1); });
-	$(document).on('click', '.audio-control-prev', function () { step(-1); });
-	$(document).on('input', '.audio-control-volume', function () {
-		audio.volume = parseFloat(this.value);
+	$(document).on('click', 'audio-control-widget .audio-control-toggle', toggle);
+	$(document).on('click', 'audio-control-widget .audio-control-next', function () { step(1); });
+	$(document).on('click', 'audio-control-widget .audio-control-prev', function () { step(-1); });
+	$(document).on('input', 'audio-control-widget .audio-control-volume', function () {
+		const volume = parseFloat(this.value);
+		if (!(volume >= 0 && volume <= 1)) {
+			return;
+		}
+		audio.volume = volume;
 		try {
 			window.localStorage.setItem('audio-control:volume', String(audio.volume));
 		} catch (err) {
