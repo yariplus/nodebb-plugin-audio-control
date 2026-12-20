@@ -8,12 +8,12 @@ export default [
 	js.configs.recommended,
 	{
 		rules: {
-			// catch (err) { /* ignored on purpose */ } is fine.
+			// Allow unused catch params, e.g. catch (err) { /* ignore */ }.
 			'no-unused-vars': ['error', { caughtErrors: 'none' }],
 		},
 	},
 	{
-		// The server side, loaded by NodeBB.
+		// Server side.
 		files: ['library.js'],
 		languageOptions: {
 			sourceType: 'commonjs',
@@ -21,7 +21,7 @@ export default [
 		},
 	},
 	{
-		// Bundled into the NodeBB client.
+		// Client side.
 		files: ['public/js/**/*.js'],
 		languageOptions: {
 			sourceType: 'script',

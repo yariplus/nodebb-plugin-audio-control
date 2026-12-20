@@ -12,9 +12,9 @@ const HASH = 'audio-control'
 
 let app
 
-// Translated on the server and passed to the templates as labels, which
-// works on every NodeBB 4 release: 4.14 stopped translating [[...]] tokens
-// left in a rendered page, and older releases have no tx() helper.
+// Translate labels on the server and pass them to the templates. 4.14 stopped
+// translating [[...]] tokens in rendered pages, and older versions don't have
+// the tx() helper, so this works across all of NodeBB 4.
 const ACP_LABELS = ['source', 'source-help', 'title', 'title-help', 'type', 'type-file', 'type-stream', 'type-help']
 const WIDGET_LABELS = ['previous', 'play', 'next', 'volume']
 
@@ -42,16 +42,16 @@ exports.load = async (params) => {
 
 	await migrateSettings()
 
-	// The ACP page calls this after saving.
+	// Called by the ACP page after saving.
 	SioAdmin.settings.syncAudioControl = async function () {
-		// To everyone connected, guests included.
+		// Broadcast to everyone, including guests.
 		Sockets.server.emit('audioUpdate', await playerConfig())
 	}
 }
 
-// Up to 0.2.0 the settings were kept as JSON in a "_" field, the format of the
-// settings helpers that NodeBB 4.17 removed. Store them as plain fields, the
-// way the ACP's settings.load() and settings.save() read and write them.
+// Versions up to 0.2.0 stored settings as JSON in a "_" field, using settings
+// helpers that NodeBB 4.17 removed. Convert them to plain fields, which is what
+// settings.load() and settings.save() use now.
 async function migrateSettings () {
 	const stored = await meta.settings.get(HASH)
 	if (typeof stored._ !== 'string') {
@@ -62,7 +62,7 @@ async function migrateSettings () {
 	try {
 		old = JSON.parse(stored._) || {}
 	} catch (err) {
-		// Unreadable; start from the defaults.
+		// Couldn't parse it, so use the defaults.
 	}
 
 	await db.deleteObjectFields(`settings:${HASH}`, ['_', 'v'])
@@ -73,9 +73,8 @@ async function migrateSettings () {
 	})
 }
 
-// The source setting holds one address per line. More than one is a playlist.
-// meta.settings caches the hash and clears the cache on every process when it
-// is saved, so reading it each time is cheap and never stale.
+// One source URL per line; more than one makes a playlist. meta.settings is
+// cached and the cache is cleared on save, so reading it every time is fine.
 async function playerConfig () {
 	const settings = await meta.settings.get(HASH)
 
@@ -86,8 +85,8 @@ async function playerConfig () {
 	}
 }
 
-// The player reads its sources from the page's config, so it also works for
-// guests, who cannot be sent a message of their own over the socket.
+// The player gets its sources from the page config, so it works for guests
+// too (we can't message them individually over the socket).
 exports.configGet = async (config) => {
 	config.audioControl = await playerConfig()
 
@@ -120,9 +119,9 @@ exports.addNavigation = async (header) => {
 exports.getWidgets = async (widgets) => {
 	widgets.push({
 		widget: 'audio-control',
-		// The widgets page shows these as they are, untranslated.
+		// The widgets page doesn't translate these.
 		name: 'Audio Control',
-		description: 'The audio player, with its track title, playlist buttons and volume.',
+		description: 'Audio player with track title, playlist controls and volume.',
 		content: await app.renderAsync('admin/widgets/audio-control', {
 			labels: await labels(['widget-help'], meta.config.defaultLang),
 		}),
@@ -131,7 +130,7 @@ exports.getWidgets = async (widgets) => {
 	return widgets
 }
 
-// The client fills the widget in: see public/js/client.js.
+// client.js fills in the widget.
 exports.renderWidget = async (widget) => {
 	const { userLang } = await user.getSettings(widget.uid)
 	widget.html = await app.renderAsync('widgets/audio-control', {

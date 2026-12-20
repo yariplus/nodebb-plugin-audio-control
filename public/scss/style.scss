@@ -5,12 +5,12 @@
 	}
 }
 
-// Nothing to play: no source is set.
+// No source set.
 .audio-control-empty {
 	opacity: 0.5;
 }
 
-// The source could not be played: the icon shows a warning until it plays.
+// Source failed to play. Show a warning until it works.
 [id="navplayer"].audio-control-error i.fa-triangle-exclamation {
 	color: var(--bs-warning);
 }

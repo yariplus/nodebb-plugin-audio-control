@@ -1,20 +1,20 @@
 {
 	"name": "Audio Control",
-	"widget-help": "Shows the player set up in <strong>Plugins &gt; Audio Control</strong>. It shares its state with the navigation item, so both control the same audio.",
+	"widget-help": "Shows the player configured in <strong>Plugins &gt; Audio Control</strong>. It's linked to the navbar button, so both control the same audio.",
 	"play": "Play",
 	"pause": "Pause",
 	"previous": "Previous",
 	"next": "Next",
 	"volume": "Volume",
-	"error-load": "This source could not be loaded",
+	"error-load": "Couldn't load this source",
 	"error-playback": "Playback failed",
-	"error-stream-stopped": "The stream stopped",
+	"error-stream-stopped": "The stream cut out",
 	"source": "Audio Source",
-	"source-help": "The address of a stream or an audio file. Put one address on each line to make a playlist; it plays in order and starts over at the end. Saving updates connected clients.",
+	"source-help": "URL of a stream or audio file. For a playlist, put one URL per line. Tracks play in order and loop back to the start. Anyone with the forum open gets the change when you save.",
 	"title": "Title",
-	"title-help": "Shown beside the play button. Leave empty to show the name of the file that is playing.",
+	"title-help": "Shown next to the play button. Leave blank to show the current file name.",
 	"type": "Source Type",
 	"type-file": "Audio file",
 	"type-stream": "Live stream",
-	"type-help": "For a live stream, pausing drops what the browser has buffered, so the player picks the stream up live when it is resumed and not where it was paused."
+	"type-help": "For a live stream, pausing clears the buffer, so pressing play again jumps back to what's live now instead of where you left off."
 }

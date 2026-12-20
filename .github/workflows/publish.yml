@@ -1,12 +1,12 @@
 name: Publish
 
-# Pushing a tag like v1.2.3 stages that version on npm. Nothing is public
-# until a maintainer approves it with 2FA, on npmjs.com (Staged Packages) or
-# with `npm stage approve <stage-id>`. npm access comes from trusted publishing
-# (OIDC), so the repository holds no npm token.
+# Pushing a tag like v1.2.3 stages that version on npm. It isn't published
+# until a maintainer approves it with 2FA, either under Staged Packages on
+# npmjs.com or with `npm stage approve <stage-id>`. Uses trusted publishing
+# (OIDC), so there's no npm token in the repo.
 #
-# The NodeBB package manager picks up new versions daily. To update it
-# sooner: curl -X PUT https://packages.nodebb.org/api/v1/plugins/<name>
+# The NodeBB package manager checks for new versions daily. To update it
+# right away: curl -X PUT https://packages.nodebb.org/api/v1/plugins/<name>
 
 on:
   push:
