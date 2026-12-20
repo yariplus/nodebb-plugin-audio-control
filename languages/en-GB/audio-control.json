@@ -1,0 +1,20 @@
+{
+	"name": "Audio Control",
+	"widget-help": "Shows the player set up in <strong>Plugins &gt; Audio Control</strong>. It shares its state with the navigation item, so both control the same audio.",
+	"play": "Play",
+	"pause": "Pause",
+	"previous": "Previous",
+	"next": "Next",
+	"volume": "Volume",
+	"error-load": "This source could not be loaded",
+	"error-playback": "Playback failed",
+	"error-stream-stopped": "The stream stopped",
+	"source": "Audio Source",
+	"source-help": "The address of a stream or an audio file. Put one address on each line to make a playlist; it plays in order and starts over at the end. Saving updates connected clients.",
+	"title": "Title",
+	"title-help": "Shown beside the play button. Leave empty to show the name of the file that is playing.",
+	"type": "Source Type",
+	"type-file": "Audio file",
+	"type-stream": "Live stream",
+	"type-help": "For a live stream, pausing drops what the browser has buffered, so the player picks the stream up live when it is resumed and not where it was paused."
+}

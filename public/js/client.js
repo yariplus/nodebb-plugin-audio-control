@@ -23,6 +23,15 @@
 
 	const MAX_RETRIES = 5;
 
+	// English until the forum's translations arrive.
+	const strings = {
+		play: 'Play',
+		pause: 'Pause',
+		'error-load': 'This source could not be loaded',
+		'error-playback': 'Playback failed',
+		'error-stream-stopped': 'The stream stopped',
+	};
+
 	// iOS and iPadOS ignore a page's volume and always report 1: the hardware
 	// buttons set it. Hide the slider there, since it would do nothing.
 	const canSetVolume = (function () {
@@ -74,7 +83,7 @@
 		const broken = !playing && !!failed;
 		const icon = 'fa fa-fw ' + (playing ? 'fa-pause' : (broken ? 'fa-triangle-exclamation' : 'fa-play'));
 		const text = label();
-		const action = (playing ? 'Pause' : 'Play') + (broken ? ' (' + failed + ')' : '');
+		const action = (playing ? strings.pause : strings.play) + (broken ? ' (' + strings[failed] + ')' : '');
 
 		// The theme can render the navigation more than once (sidebar, mobile bar).
 		document.querySelectorAll('[id="navplayer"]').forEach(function (link) {
@@ -90,7 +99,7 @@
 				span.textContent = text || link.dataset.audioControlText || '';
 			}
 			link.setAttribute('aria-label', text ? action + ': ' + text : action);
-			link.setAttribute('title', broken ? failed : '');
+			link.setAttribute('title', broken ? strings[failed] : '');
 			link.classList.toggle('audio-control-empty', empty);
 			link.classList.toggle('audio-control-error', broken);
 		});
@@ -99,7 +108,7 @@
 			const toggle = widget.querySelector('.audio-control-toggle');
 			toggle.querySelector('i').className = icon;
 			toggle.setAttribute('aria-label', action);
-			toggle.setAttribute('title', broken ? failed : '');
+			toggle.setAttribute('title', broken ? strings[failed] : '');
 			toggle.disabled = empty;
 			widget.querySelector('.audio-control-title').textContent = text;
 			widget.querySelector('.audio-control-prev').hidden = player.sources.length < 2;
@@ -252,16 +261,14 @@
 			return;
 		}
 		const error = audio.error;
-		const reason = error && error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED ?
-			'This source could not be loaded' :
-			'Playback failed';
-		console.warn('[audio-control] ' + reason + ': ' + current(), error);
+		const reason = error && error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED ? 'error-load' : 'error-playback';
+		console.warn('[audio-control] ' + strings[reason] + ': ' + current(), error);
 		recover(reason);
 	});
 	audio.addEventListener('ended', function () {
 		if (player.stream) {
 			// A live stream does not end on its own: it dropped.
-			return recover('The stream stopped');
+			return recover('error-stream-stopped');
 		}
 		if (player.sources.length > 1) {
 			index = (index + 1) % player.sources.length;
@@ -298,6 +305,20 @@
 
 	$(document).ready(function () {
 		configure(config.audioControl);
+
+		require(['translator'], function (translator) {
+			const keys = Object.keys(strings);
+			Promise.all(keys.map(function (key) {
+				return translator.translate('[[audio-control:' + key + ']]');
+			})).then(function (texts) {
+				keys.forEach(function (key, i) {
+					strings[key] = texts[i];
+				});
+				render();
+			}).catch(function () {
+				// Keep the English strings.
+			});
+		});
 
 		// An admin saved the settings.
 		socket.on('audioUpdate', configure);

@@ -5,22 +5,22 @@
 		<div id="spy-container" class="col-12 col-md-8 px-0 mb-4" tabindex="0">
 			<form role="form" id="audio-control">
 				<div class="mb-3">
-					<label class="form-label" for="source">Audio Source</label>
+					<label class="form-label" for="source">{labels.source}</label>
 					<textarea class="form-control" id="source" name="source" rows="4"></textarea>
-					<p class="form-text">The address of a stream or an audio file. Put one address on each line to make a playlist; it plays in order and starts over at the end. Saving updates connected clients.</p>
+					<p class="form-text">{labels.sourceHelp}</p>
 				</div>
 				<div class="mb-3">
-					<label class="form-label" for="title">Title</label>
+					<label class="form-label" for="title">{labels.title}</label>
 					<input class="form-control" type="text" id="title" name="title">
-					<p class="form-text">Shown beside the play button. Leave empty to show the name of the file that is playing.</p>
+					<p class="form-text">{labels.titleHelp}</p>
 				</div>
 				<div class="mb-3">
-					<label class="form-label" for="type">Source Type</label>
+					<label class="form-label" for="type">{labels.type}</label>
 					<select class="form-select" id="type" name="type">
-						<option value="file">Audio file</option>
-						<option value="stream">Live stream</option>
+						<option value="file">{labels.typeFile}</option>
+						<option value="stream">{labels.typeStream}</option>
 					</select>
-					<p class="form-text">For a live stream, pausing drops what the browser has buffered, so the player picks the stream up live when it is resumed and not where it was paused.</p>
+					<p class="form-text">{labels.typeHelp}</p>
 				</div>
 			</form>
 		</div>
