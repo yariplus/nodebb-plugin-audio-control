@@ -4,11 +4,22 @@ define('admin/plugins/audio-control', ['settings'], function (settings) {
 	var ACP = {};
 
 	ACP.init = function () {
-		settings.sync('audio-control', $('#audio-control'));
+		var form = $('#audio-control');
+
+		settings.load('audio-control', form);
 
 		$('#save').on('click', function () {
-			settings.persist('audio-control', $('#audio-control'), function () {
+			settings.save('audio-control', form, function (err) {
+				if (err) {
+					return require(['alerts'], function (alerts) {
+						alerts.error(err);
+					});
+				}
+				// Send the new settings to everyone connected.
 				socket.emit('admin.settings.syncAudioControl');
+				require(['alerts'], function (alerts) {
+					alerts.success('Settings saved.');
+				});
 			});
 		});
 	};
