@@ -160,12 +160,19 @@
 		render();
 	});
 
-	$(document).on('click', '[id="navplayer"]', function (event) {
+	// Listen in the capture phase: ajaxify handles links on document.body, so a
+	// handler that waits for the click to bubble runs too late to stop it. On a
+	// forum in a subfolder the item's link is "/forum#", which ajaxify would
+	// follow to the home page.
+	document.addEventListener('click', function (event) {
+		const link = event.target.closest && event.target.closest('[id="navplayer"]');
+		if (!link) {
+			return;
+		}
 		event.preventDefault();
-		// Keep NodeBB from treating the click as a link to a forum page.
 		event.stopPropagation();
 		toggle();
-	});
+	}, true);
 	$(document).on('click', '.audio-control-toggle', toggle);
 	$(document).on('click', '.audio-control-next', function () { step(1); });
 	$(document).on('click', '.audio-control-prev', function () { step(-1); });
