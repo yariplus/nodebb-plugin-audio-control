@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -31,9 +32,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
-      # npm stage needs npm 11.15 or later.
+      # npm stage needs npm 11.15 or later. This job can publish, so install a
+      # set version rather than whatever is newest on the day.
       - name: Update npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@12.2.3
 
       - name: Check the tag
         run: |

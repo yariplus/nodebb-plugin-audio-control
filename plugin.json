@@ -26,6 +26,10 @@
             "method": "configGet"
         },
         {
+            "hook": "action:settings.set",
+            "method": "settingsSet"
+        },
+        {
             "hook": "filter:navigation.available",
             "method": "addNavigation"
         },

@@ -3,7 +3,6 @@
 const db         = require.main.require('./src/database')
 const meta       = require.main.require('./src/meta')
 const Sockets    = require.main.require('./src/socket.io/index')
-const SioAdmin   = require.main.require('./src/socket.io/admin')
 const routeHelpers = require.main.require('./src/routes/helpers')
 const translator = require.main.require('./src/translator')
 const user       = require.main.require('./src/user')
@@ -41,12 +40,17 @@ exports.load = async (params) => {
 	routeHelpers.setupAdminPageRoute(params.router, '/admin/plugins/audio-control', render)
 
 	await migrateSettings()
+}
 
-	// Called by the ACP page after saving.
-	SioAdmin.settings.syncAudioControl = async function () {
-		// Broadcast to everyone, including guests.
-		Sockets.server.emit('audioUpdate', await playerConfig())
+// Send new settings to everyone with the forum open, guests too. This runs on
+// every save of our settings, whoever saves them, so admins with only the
+// settings privilege get the live update as well.
+exports.settingsSet = async ({ plugin }) => {
+	if (plugin !== HASH || !Sockets.server) {
+		return
 	}
+
+	Sockets.server.emit('audioUpdate', await playerConfig())
 }
 
 // Versions up to 0.2.0 stored settings as JSON in a "_" field, using settings
