@@ -10,6 +10,19 @@
 	let player = { sources: [], stream: false, title: '' };
 	let index = 0;
 
+	// Whether the reader asked for sound, so that an error while playing can
+	// be recovered from, and an error while paused is left alone.
+	let wanted = false;
+	// Tracks that failed in a row, so a playlist where nothing plays stops.
+	let failures = 0;
+	// Reconnection attempts for a live stream that dropped.
+	let retries = 0;
+	let retryTimer = null;
+	// Why the player stopped, shown until it plays again.
+	let failed = '';
+
+	const MAX_RETRIES = 5;
+
 	try {
 		const volume = parseFloat(window.localStorage.getItem('audio-control:volume'));
 		if (volume >= 0 && volume <= 1) {
@@ -46,9 +59,10 @@
 	function render() {
 		const playing = !audio.paused;
 		const empty = !player.sources.length;
-		const icon = 'fa fa-fw ' + (playing ? 'fa-pause' : 'fa-play');
+		const broken = !playing && !!failed;
+		const icon = 'fa fa-fw ' + (playing ? 'fa-pause' : (broken ? 'fa-triangle-exclamation' : 'fa-play'));
 		const text = label();
-		const action = playing ? 'Pause' : 'Play';
+		const action = (playing ? 'Pause' : 'Play') + (broken ? ' (' + failed + ')' : '');
 
 		// The theme can render the navigation more than once (sidebar, mobile bar).
 		document.querySelectorAll('[id="navplayer"]').forEach(function (link) {
@@ -64,35 +78,90 @@
 				span.textContent = text || link.dataset.audioControlText || '';
 			}
 			link.setAttribute('aria-label', text ? action + ': ' + text : action);
+			link.setAttribute('title', broken ? failed : '');
 			link.classList.toggle('audio-control-empty', empty);
+			link.classList.toggle('audio-control-error', broken);
 		});
 
 		document.querySelectorAll('.audio-control-widget').forEach(function (widget) {
 			const toggle = widget.querySelector('.audio-control-toggle');
 			toggle.querySelector('i').className = icon;
 			toggle.setAttribute('aria-label', action);
+			toggle.setAttribute('title', broken ? failed : '');
 			toggle.disabled = empty;
 			widget.querySelector('.audio-control-title').textContent = text;
 			widget.querySelector('.audio-control-prev').hidden = player.sources.length < 2;
 			widget.querySelector('.audio-control-next').hidden = player.sources.length < 2;
 			widget.querySelector('.audio-control-volume').value = audio.volume;
 			widget.classList.toggle('audio-control-empty', empty);
+			widget.classList.toggle('audio-control-error', broken);
 		});
+	}
+
+	function clearRetry() {
+		clearTimeout(retryTimer);
+		retryTimer = null;
 	}
 
 	function play() {
 		if (!current()) {
 			return;
 		}
+		wanted = true;
+		failed = '';
+		clearRetry();
 		if (audio.getAttribute('src') !== current()) {
 			audio.src = current();
 		}
-		// A single source repeats; a playlist moves on when a track ends.
-		audio.loop = player.sources.length === 1;
-		audio.play().catch(render);
+		// A single file repeats; a playlist moves on when a track ends. A live
+		// stream never loops: when it ends it is reconnected instead.
+		audio.loop = player.sources.length === 1 && !player.stream;
+		audio.play().catch(function (err) {
+			if (err && err.name === 'NotAllowedError') {
+				// The browser wants a click first. Nothing is wrong with the source.
+				wanted = false;
+			}
+			// Other failures also raise an "error" event, handled below; an
+			// AbortError only means the source changed before it started.
+			render();
+		});
+	}
+
+	// The source could not be played, or a stream dropped.
+	function recover(reason) {
+		if (!wanted || !current()) {
+			return render();
+		}
+		if (player.stream && retries < MAX_RETRIES) {
+			// 1s, 2s, 4s, 8s, 16s.
+			const delay = 1000 * Math.pow(2, retries);
+			retries += 1;
+			clearRetry();
+			retryTimer = setTimeout(function () {
+				retryTimer = null;
+				if (wanted) {
+					audio.src = current();
+					play();
+				}
+			}, delay);
+			return render();
+		}
+		if (!player.stream && player.sources.length > 1 && failures < player.sources.length - 1) {
+			failures += 1;
+			index = (index + 1) % player.sources.length;
+			audio.src = current();
+			return play();
+		}
+		wanted = false;
+		failed = reason;
+		// After a load error the element still reports that it is playing.
+		audio.pause();
+		render();
 	}
 
 	function pause() {
+		wanted = false;
+		clearRetry();
 		audio.pause();
 		// A paused live stream keeps what it has buffered and would resume from
 		// there, behind the broadcast. Setting the source again drops it.
@@ -114,7 +183,9 @@
 		if (count < 2) {
 			return;
 		}
-		const wasPlaying = !audio.paused;
+		const wasPlaying = !audio.paused || !!retryTimer;
+		failed = '';
+		failures = 0;
 		index = (index + by + count) % count;
 		audio.src = current();
 		if (wasPlaying) {
@@ -124,7 +195,7 @@
 	}
 
 	function configure(data) {
-		const playing = !audio.paused;
+		const playing = !audio.paused || !!retryTimer;
 		const before = current();
 
 		player = {
@@ -137,22 +208,47 @@
 		index = Math.max(0, player.sources.indexOf(before));
 
 		if (!current()) {
-			audio.pause();
+			pause();
 			audio.removeAttribute('src');
+			failed = '';
 		} else if (current() !== before) {
+			failed = '';
+			failures = 0;
+			retries = 0;
 			audio.src = current();
 			if (playing) {
 				play();
 			}
 		}
-		audio.loop = player.sources.length === 1;
+		audio.loop = player.sources.length === 1 && !player.stream;
 		render();
 	}
 
 	audio.addEventListener('play', render);
 	audio.addEventListener('pause', render);
-	audio.addEventListener('error', render);
+	audio.addEventListener('playing', function () {
+		failures = 0;
+		retries = 0;
+		failed = '';
+		render();
+	});
+	audio.addEventListener('error', function () {
+		// Setting the source again after pausing a stream can leave none to load.
+		if (!audio.getAttribute('src')) {
+			return;
+		}
+		const error = audio.error;
+		const reason = error && error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED ?
+			'This source could not be loaded' :
+			'Playback failed';
+		console.warn('[audio-control] ' + reason + ': ' + current(), error);
+		recover(reason);
+	});
 	audio.addEventListener('ended', function () {
+		if (player.stream) {
+			// A live stream does not end on its own: it dropped.
+			return recover('The stream stopped');
+		}
 		if (player.sources.length > 1) {
 			index = (index + 1) % player.sources.length;
 			play();

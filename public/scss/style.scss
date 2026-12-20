@@ -9,3 +9,14 @@
 .audio-control-empty {
 	opacity: 0.5;
 }
+
+// The source could not be played: the icon shows a warning until it plays.
+[id="navplayer"].audio-control-error i.fa-triangle-exclamation {
+	color: var(--bs-warning);
+}
+
+.audio-control-widget.audio-control-error .audio-control-toggle {
+	background-color: var(--bs-warning);
+	border-color: var(--bs-warning);
+	color: var(--bs-dark);
+}
