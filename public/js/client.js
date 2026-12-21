@@ -251,6 +251,7 @@
 		const wasPlaying = !audio.paused || !!retryTimer;
 		failed = '';
 		failures = 0;
+		retries = 0;
 		index = (index + by + count) % count;
 		audio.src = current();
 		if (wasPlaying) {

@@ -69,12 +69,15 @@ async function migrateSettings () {
 		// Couldn't parse it, so use the defaults.
 	}
 
-	await db.deleteObjectFields(`settings:${HASH}`, ['_', 'v'])
+	// Write the new fields before removing the old ones, so stopping partway
+	// can't lose the settings. The last argument is "quiet": without it the
+	// dashboard asks for a restart that isn't needed.
 	await meta.settings.set(HASH, {
 		source: String(old.source || ''),
 		type: old.type === 'stream' ? 'stream' : 'file',
 		title: String(old.title || ''),
-	})
+	}, true)
+	await db.deleteObjectFields(`settings:${HASH}`, ['_', 'v'])
 }
 
 // One source URL per line; more than one makes a playlist. meta.settings is
