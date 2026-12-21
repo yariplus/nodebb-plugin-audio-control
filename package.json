@@ -7,7 +7,8 @@
     "library.js",
     "plugin.json",
     "languages/",
-    "public/"
+    "public/",
+    "!**/.*"
   ],
   "scripts": {
     "lint": "eslint ."
