@@ -6,9 +6,21 @@ define('admin/plugins/audio-control', ['settings'], function (settings) {
 	ACP.init = function () {
 		var form = $('#audio-control');
 
-		settings.load('audio-control', form);
+		var save = $('#save');
 
-		$('#save').on('click', function () {
+		// Saving a form that hasn't loaded would clear the stored settings, so
+		// keep the button off until it has.
+		save.prop('disabled', true);
+		settings.load('audio-control', form, function (err) {
+			if (err) {
+				return require(['alerts'], function (alerts) {
+					alerts.error(err);
+				});
+			}
+			save.prop('disabled', false);
+		});
+
+		save.on('click', function () {
 			settings.save('audio-control', form, function (err) {
 				if (err) {
 					return require(['alerts'], function (alerts) {
