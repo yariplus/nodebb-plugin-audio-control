@@ -1,4 +1,22 @@
 .audio-control-widget {
+	// In a narrow column, keep the title readable and put the rest below it. The
+	// zero width stops a long title from making the column wider.
+	flex-wrap: wrap;
+
+	.audio-control-title {
+		width: 0;
+		min-width: 6rem;
+	}
+
+	// Harmony's brand header is only as wide as what's in it, so with that the
+	// title would never get more than its minimum.
+	@media (min-width: 768px) {
+		[data-widget-area="brand-header"] & .audio-control-title {
+			width: auto;
+			max-width: 20rem;
+		}
+	}
+
 	.audio-control-volume {
 		width: 5rem;
 		flex-shrink: 0;
@@ -19,4 +37,18 @@
 	background-color: var(--bs-warning);
 	border-color: var(--bs-warning);
 	color: var(--bs-dark);
+}
+
+.audio-control-nav-text {
+	overflow-wrap: anywhere;
+
+	// Persona's top bar. Menus have room for a second line.
+	.navbar-nav & {
+		display: inline-block;
+		max-width: 14rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
 }

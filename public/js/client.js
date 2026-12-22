@@ -23,6 +23,9 @@
 	// Reconnect attempts after a live stream drops.
 	let retries = 0;
 	let retryTimer = null;
+	// Where a file was when its connection dropped: { source, time }. Kept while
+	// the rest of the playlist is tried, in case that doesn't work either.
+	let resume = null;
 	// Error key to show until playback works again.
 	let failed = '';
 	// How many times the settings were sent to this page.
@@ -47,17 +50,16 @@
 		'error-stream-stopped': 'The stream cut out',
 	};
 
-	// iOS ignores page volume (it's always 1, set by the hardware buttons), so
-	// hide the slider there.
-	const canSetVolume = (function () {
-		try {
-			const probe = new Audio();
-			probe.volume = 0.5;
-			return probe.volume === 0.5;
-		} catch (err) {
-			return false;
-		}
-	}());
+	// iPhones ignore page volume (it's always 1, set by the hardware buttons), so
+	// hide the slider there. They accept a new value at first and put the old one
+	// back a moment later, so check after that.
+	let canSetVolume = true;
+	const probe = new Audio();
+	probe.volume = 0.5;
+	setTimeout(function () {
+		canSetVolume = probe.volume === 0.5;
+		render();
+	}, 100);
 
 	try {
 		const volume = parseFloat(window.localStorage.getItem('audio-control:volume'));
@@ -117,11 +119,20 @@
 	}
 
 	// Harmony marks the text of a link with .nav-text. Persona and Peace have it
-	// in a plain <span>, next to a badge with a component attribute.
+	// in a plain <span>, next to a badge with a component attribute, and don't
+	// handle long names, so mark it for our stylesheet.
 	function navText(link) {
-		return link.querySelector('.nav-text') || Array.from(link.children).find(function (el) {
+		const text = link.querySelector('.nav-text');
+		if (text) {
+			return text;
+		}
+		const span = Array.from(link.children).find(function (el) {
 			return el.matches('span:not([component])') && !el.childElementCount;
 		});
+		if (span) {
+			span.classList.add('audio-control-nav-text');
+		}
+		return span;
 	}
 
 	// Themes put the tooltip on the <li>, if the item has one. Bootstrap keeps the
@@ -188,6 +199,7 @@
 			toggle.setAttribute('title', broken ? strings[failed] : '');
 			toggle.disabled = empty;
 			title.textContent = text;
+			title.setAttribute('title', text);
 			prev.hidden = player.sources.length < 2;
 			next.hidden = player.sources.length < 2;
 			volume.hidden = !canSetVolume;
@@ -207,10 +219,9 @@
 	function load() {
 		stale = false;
 		audio.src = current();
-		// A position set for a source that never loaded is kept for the next one.
-		if (audio.currentTime) {
-			audio.currentTime = 0;
-		}
+		// Always set the position. One that was set for a source that never loaded
+		// is kept for the next.
+		audio.currentTime = !player.stream && resume && resume.source === current() ? resume.time : 0;
 	}
 
 	function play() {
@@ -220,17 +231,10 @@
 		wanted = true;
 		failed = '';
 		clearTimers();
-		if (stale || audio.getAttribute('src') !== current()) {
+		// After an error the element won't load again until its src is set, so
+		// play would do nothing even once the source is back.
+		if (stale || audio.error || audio.getAttribute('src') !== current()) {
 			load();
-		} else if (audio.error) {
-			// After an error the element won't load again until its src is set, so
-			// play would do nothing even once the source is back. If the
-			// connection dropped during a file, carry on from there.
-			const position = !player.stream && audio.error.code === audio.error.MEDIA_ERR_NETWORK ? audio.currentTime : 0;
-			load();
-			if (position) {
-				audio.currentTime = position;
-			}
 		}
 		// Loop a single file. Playlists advance on 'ended', and live streams
 		// reconnect instead of looping.
@@ -303,6 +307,7 @@
 	// Load the current track after it changed, and play it if we were playing.
 	function change(by) {
 		direction = by;
+		resume = null;
 		failed = '';
 		failures = 0;
 		retries = 0;
@@ -377,6 +382,7 @@
 		steadyTimer = setTimeout(function () {
 			failures = 0;
 			retries = 0;
+			resume = null;
 		}, STEADY_MS);
 		render();
 	});
@@ -405,6 +411,10 @@
 			return;
 		}
 		const error = audio.error;
+		if (!failures && audio.currentTime) {
+			// Not if the file itself is broken there: it would only fail again.
+			resume = error && error.code === error.MEDIA_ERR_DECODE ? null : { source: current(), time: audio.currentTime };
+		}
 		const reason = error && error.code === error.MEDIA_ERR_SRC_NOT_SUPPORTED ? 'error-load' : 'error-playback';
 		console.warn('[audio-control] ' + strings[reason] + ': ' + current(), error);
 		recover(reason);
@@ -418,6 +428,7 @@
 		// The track played to the end, so it worked.
 		failures = 0;
 		direction = 1;
+		resume = null;
 		index = (index + 1) % player.sources.length;
 		play();
 		render();
@@ -453,7 +464,7 @@
 	});
 
 	$(document).ready(function () {
-		configure(config.audioControl);
+		configure(unescapeKeys(config.audioControl));
 
 		require(['translator'], function (translator) {
 			const keys = Object.keys(strings);
@@ -482,6 +493,11 @@
 			askForSettings();
 		}
 	});
+
+	// The server escapes [[ and ]] in the page's config, see library.js.
+	function unescapeKeys(data) {
+		return JSON.parse(JSON.stringify(data || {}).replace(/&lsqb;/g, '[').replace(/&rsqb;/g, ']'));
+	}
 
 	function askForSettings() {
 		const before = updates;
