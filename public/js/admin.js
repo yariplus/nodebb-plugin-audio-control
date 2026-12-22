@@ -8,16 +8,31 @@ define('admin/plugins/audio-control', ['settings'], function (settings) {
 
 		var save = $('#save');
 
-		// Saving a form that hasn't loaded would clear the stored settings, so
-		// keep the button off until it has.
+		// Saving a form that hasn't loaded would clear the stored settings, and
+		// loading replaces anything typed before it, so keep both off until then.
+		var loaded = false;
 		save.prop('disabled', true);
-		settings.load('audio-control', form, function (err) {
-			if (err) {
-				return require(['alerts'], function (alerts) {
-					alerts.error(err);
-				});
+		form.prop('inert', true);
+
+		function load() {
+			settings.load('audio-control', form, function (err) {
+				if (err) {
+					return require(['alerts'], function (alerts) {
+						alerts.error(err);
+					});
+				}
+				loaded = true;
+				save.prop('disabled', false);
+				form.prop('inert', false);
+			});
+		}
+		load();
+
+		// If the connection drops before the answer arrives, it never will.
+		$(window).off('action:reconnected.audio-control').on('action:reconnected.audio-control', function () {
+			if (!loaded) {
+				load();
 			}
-			save.prop('disabled', false);
 		});
 
 		// Enter in the title field submits the form, which would reload the page
