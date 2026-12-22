@@ -172,7 +172,9 @@
 		wanted = true;
 		failed = '';
 		clearRetry();
-		if (audio.getAttribute('src') !== current()) {
+		// After an error the element won't load again until its src is set, so
+		// play would do nothing even once the source is back.
+		if (audio.error || audio.getAttribute('src') !== current()) {
 			audio.src = current();
 		}
 		// Loop a single file. Playlists advance on 'ended', and live streams
@@ -233,10 +235,15 @@
 		if (player.stream && current()) {
 			audio.src = current();
 		}
+		// Setting the src can drop the 'pause' event, so don't rely on it.
+		render();
 	}
 
 	function toggle() {
 		if (audio.paused) {
+			// Someone asked for it, so allow the full number of tries again.
+			failures = 0;
+			retries = 0;
 			play();
 		} else {
 			pause();
