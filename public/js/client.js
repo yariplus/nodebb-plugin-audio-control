@@ -9,22 +9,34 @@
 	let player = { sources: [], stream: false, title: '' };
 	let index = 0;
 
-	// True when the user pressed play. We only try to recover from errors
-	// while this is set; errors while paused are ignored.
+	// True from when the user presses play until they pause or we give up. The
+	// buttons show this rather than audio.paused, which is also true while we
+	// wait to reconnect. Errors are ignored while it's false.
 	let wanted = false;
+	// Set when a live stream was paused by something other than our buttons. What
+	// it has buffered is out of date, so it needs loading again before it plays.
+	let stale = false;
 	// Consecutive failed tracks, so we give up if nothing in the playlist works.
 	let failures = 0;
+	// Which way to go past a failed track: -1 after "previous".
+	let direction = 1;
 	// Reconnect attempts after a live stream drops.
 	let retries = 0;
 	let retryTimer = null;
 	// Error key to show until playback works again.
 	let failed = '';
+	// How many times the settings were sent to this page.
+	let updates = 0;
 
 	const MAX_RETRIES = 5;
 	// A stream has to play this long before its retry count starts again.
 	// Otherwise one that connects and drops straight away is retried forever.
 	const STEADY_MS = 30000;
 	let steadyTimer = null;
+	// How long a stream can go without sending anything before we reconnect. The
+	// browser would wait forever if the connection stays open.
+	const STALL_MS = 15000;
+	let stallTimer = null;
 
 	// English fallbacks, replaced once the translations load.
 	const strings = {
@@ -80,13 +92,17 @@
 
 	// "https://example.org/music/My%20Song.mp3" -> "My Song"
 	function trackName(source) {
-		let name = String(source).split(/[?#]/)[0].split('/').filter(Boolean).pop() || '';
+		// Split off "https://user:password@example.org", if it has that part.
+		const [, host, path] = String(source).split(/[?#]/)[0].match(/^(?:(?:[a-z][a-z0-9+.-]*:)?\/\/(?:[^/@]*@)?([^/]*))?([^]*)$/i);
+		let name = path.split('/').filter(Boolean).pop() || '';
 		try {
 			name = decodeURIComponent(name);
 		} catch (err) {
 			// Bad percent-encoding, so show it as-is.
 		}
-		return name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ') || String(source);
+		name = name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ');
+		// Streams are often just a host and port, or that and "/;".
+		return name.replace(/^;/, '') || host || String(source);
 	}
 
 	function label() {
@@ -100,8 +116,30 @@
 		return player.title || trackName(current());
 	}
 
+	// Harmony marks the text of a link with .nav-text. Persona and Peace have it
+	// in a plain <span>, next to a badge with a component attribute.
+	function navText(link) {
+		return link.querySelector('.nav-text') || Array.from(link.children).find(function (el) {
+			return el.matches('span:not([component])') && !el.childElementCount;
+		});
+	}
+
+	// Themes put the tooltip on the <li>, if the item has one. Bootstrap keeps the
+	// text in its own attribute once it has set a tooltip up. This is the only
+	// place Harmony shows the text while its sidebar is closed.
+	function setTooltip(link, text) {
+		const BS_TITLE = 'data-bs-original-title';
+		const item = link.closest('li');
+		const el = item && (item.getAttribute('title') || item.getAttribute(BS_TITLE)) ? item : link;
+		const attribute = el.hasAttribute(BS_TITLE) ? BS_TITLE : 'title';
+		if (el.dataset.audioControlTitle === undefined) {
+			el.dataset.audioControlTitle = el.getAttribute(attribute) || '';
+		}
+		el.setAttribute(attribute, text || el.dataset.audioControlTitle);
+	}
+
 	function render() {
-		const playing = !audio.paused;
+		const playing = wanted;
 		const empty = !player.sources.length;
 		const broken = !playing && !!failed;
 		const icon = 'fa fa-fw ' + (playing ? 'fa-pause' : (broken ? 'fa-triangle-exclamation' : 'fa-play'));
@@ -111,7 +149,7 @@
 		// Themes can render the nav more than once (sidebar, mobile bar).
 		navButtons().forEach(function (link) {
 			const i = link.querySelector('i.fa');
-			const span = link.querySelector('.nav-text');
+			const span = navText(link);
 			if (span && !link.dataset.audioControlText) {
 				link.dataset.audioControlText = span.textContent;
 			}
@@ -122,7 +160,11 @@
 				span.textContent = text || link.dataset.audioControlText || '';
 			}
 			link.setAttribute('aria-label', text ? action + ': ' + text : action);
-			link.setAttribute('title', broken ? strings[failed] : '');
+			setTooltip(link, broken ? text + ' (' + strings[failed] + ')' : text);
+			// In a subfolder the link is "/forum#", which core takes for a link to
+			// the current page and highlights everywhere.
+			link.setAttribute('href', '#');
+			link.classList.remove('active');
 			link.classList.toggle('audio-control-empty', empty);
 			link.classList.toggle('audio-control-error', broken);
 		});
@@ -155,14 +197,20 @@
 		});
 	}
 
-	function clearRetry() {
+	function clearTimers() {
 		clearTimeout(retryTimer);
-		retryTimer = null;
+		clearTimeout(steadyTimer);
+		clearTimeout(stallTimer);
+		stallTimer = null;
 	}
 
-	function clearSteady() {
-		clearTimeout(steadyTimer);
-		steadyTimer = null;
+	function load() {
+		stale = false;
+		audio.src = current();
+		// A position set for a source that never loaded is kept for the next one.
+		if (audio.currentTime) {
+			audio.currentTime = 0;
+		}
 	}
 
 	function play() {
@@ -171,11 +219,18 @@
 		}
 		wanted = true;
 		failed = '';
-		clearRetry();
-		// After an error the element won't load again until its src is set, so
-		// play would do nothing even once the source is back.
-		if (audio.error || audio.getAttribute('src') !== current()) {
-			audio.src = current();
+		clearTimers();
+		if (stale || audio.getAttribute('src') !== current()) {
+			load();
+		} else if (audio.error) {
+			// After an error the element won't load again until its src is set, so
+			// play would do nothing even once the source is back. If the
+			// connection dropped during a file, carry on from there.
+			const position = !player.stream && audio.error.code === audio.error.MEDIA_ERR_NETWORK ? audio.currentTime : 0;
+			load();
+			if (position) {
+				audio.currentTime = position;
+			}
 		}
 		// Loop a single file. Playlists advance on 'ended', and live streams
 		// reconnect instead of looping.
@@ -191,9 +246,22 @@
 		});
 	}
 
+	function stop() {
+		wanted = false;
+		clearTimers();
+		audio.pause();
+		// Otherwise a paused stream resumes from its buffer, behind the live
+		// broadcast. Resetting the src clears the buffer.
+		if (player.stream && current()) {
+			load();
+		}
+		// Setting the src can drop the 'pause' event, so don't rely on it.
+		render();
+	}
+
 	// Called when a source fails to play or a stream drops.
 	function recover(reason) {
-		clearSteady();
+		clearTimers();
 		if (!wanted || !current()) {
 			return render();
 		}
@@ -202,51 +270,45 @@
 			// so they don't all reconnect at the same moment when a stream drops.
 			const delay = 1000 * Math.pow(2, retries) * (0.5 + Math.random());
 			retries += 1;
-			clearRetry();
 			retryTimer = setTimeout(function () {
-				retryTimer = null;
-				if (wanted) {
-					audio.src = current();
-					play();
-				}
+				load();
+				play();
 			}, delay);
 			return render();
 		}
-		if (!player.stream && player.sources.length > 1 && failures < player.sources.length - 1) {
-			failures += 1;
-			index = (index + 1) % player.sources.length;
-			audio.src = current();
-			return play();
+		if (!player.stream && player.sources.length > 1) {
+			index = (index + direction + player.sources.length) % player.sources.length;
+			if (failures < player.sources.length - 1) {
+				failures += 1;
+				return play();
+			}
+			// All of them failed, so we're back at the one that failed first.
 		}
-		wanted = false;
 		failed = reason;
-		// The element still thinks it's playing after a load error.
-		audio.pause();
-		render();
-	}
-
-	function pause() {
-		wanted = false;
-		clearRetry();
-		clearSteady();
-		audio.pause();
-		// Otherwise a paused stream resumes from its buffer, behind the live
-		// broadcast. Resetting the src clears the buffer.
-		if (player.stream && current()) {
-			audio.src = current();
-		}
-		// Setting the src can drop the 'pause' event, so don't rely on it.
-		render();
+		stop();
 	}
 
 	function toggle() {
-		if (audio.paused) {
-			// Someone asked for it, so allow the full number of tries again.
-			failures = 0;
-			retries = 0;
+		if (wanted) {
+			return stop();
+		}
+		// Someone asked for it, so allow the full number of tries again.
+		failures = 0;
+		retries = 0;
+		direction = 1;
+		play();
+		render();
+	}
+
+	// Load the current track after it changed, and play it if we were playing.
+	function change(by) {
+		direction = by;
+		failed = '';
+		failures = 0;
+		retries = 0;
+		load();
+		if (wanted) {
 			play();
-		} else {
-			pause();
 		}
 	}
 
@@ -255,21 +317,14 @@
 		if (count < 2) {
 			return;
 		}
-		const wasPlaying = !audio.paused || !!retryTimer;
-		failed = '';
-		failures = 0;
-		retries = 0;
 		index = (index + by + count) % count;
-		audio.src = current();
-		if (wasPlaying) {
-			play();
-		}
+		change(by);
 		render();
 	}
 
 	function configure(data) {
-		const playing = !audio.paused || !!retryTimer;
 		const before = current();
+		const wasStream = player.stream;
 
 		player = {
 			sources: Array.isArray(data && data.sources) ? data.sources.map(String).filter(Boolean) : [],
@@ -277,39 +332,72 @@
 			title: String((data && data.title) || ''),
 		};
 
-		// Keep the current track if it's still in the new list.
-		index = Math.max(0, player.sources.indexOf(before));
+		// Keep the current track if it's still in the new list. The same one can
+		// be in there more than once, so look where it was first.
+		if (current() !== before) {
+			index = Math.max(0, player.sources.indexOf(before));
+		}
 
 		if (!current()) {
-			pause();
+			failed = '';
+			stop();
+			// Without load() the old source stays connected.
 			audio.removeAttribute('src');
-			failed = '';
-		} else if (current() !== before) {
-			failed = '';
-			failures = 0;
-			retries = 0;
-			audio.src = current();
-			if (playing) {
-				play();
-			}
+			audio.load();
+		} else if (current() !== before || (player.stream !== wasStream && !wanted)) {
+			change(1);
 		}
 		audio.loop = player.sources.length === 1 && !player.stream;
 		render();
 	}
 
-	audio.addEventListener('play', render);
-	audio.addEventListener('pause', render);
+	audio.addEventListener('play', function () {
+		// Started by a media key, for example, rather than our buttons.
+		if (!wanted && !audio.paused) {
+			toggle();
+		}
+		render();
+	});
+	audio.addEventListener('pause', function () {
+		// Paused by a media key, a phone call or the browser: stop() clears
+		// "wanted" before it pauses. Reaching the end of a track also fires this.
+		if (wanted && audio.paused && !audio.ended) {
+			wanted = false;
+			// Don't reset the src here, or the media key can't start it again.
+			stale = player.stream;
+			clearTimers();
+		}
+		render();
+	});
 	audio.addEventListener('playing', function () {
 		failed = '';
 		// Only count it as working once it has kept playing for a while. A
 		// source that starts and then fails right away still uses up retries.
-		clearSteady();
+		clearTimers();
 		steadyTimer = setTimeout(function () {
-			steadyTimer = null;
 			failures = 0;
 			retries = 0;
 		}, STEADY_MS);
 		render();
+	});
+	function watchForStall() {
+		clearTimeout(stallTimer);
+		stallTimer = setTimeout(function () {
+			if (player.stream) {
+				recover('error-stream-stopped');
+			}
+		}, STALL_MS);
+	}
+	audio.addEventListener('waiting', function () {
+		if (wanted && player.stream) {
+			watchForStall();
+		}
+	});
+	audio.addEventListener('progress', function () {
+		// It's slow, but it's still sending.
+		if (stallTimer) {
+			watchForStall();
+		}
 	});
 	audio.addEventListener('error', function () {
 		// Resetting the src on pause can fire this with nothing loaded. Ignore it.
@@ -322,17 +410,16 @@
 		recover(reason);
 	});
 	audio.addEventListener('ended', function () {
+		wanted = true;
 		if (player.stream) {
 			// Live streams don't end on their own, so it dropped.
 			return recover('error-stream-stopped');
 		}
 		// The track played to the end, so it worked.
-		clearSteady();
 		failures = 0;
-		if (player.sources.length > 1) {
-			index = (index + 1) % player.sources.length;
-			play();
-		}
+		direction = 1;
+		index = (index + 1) % player.sources.length;
+		play();
 		render();
 	});
 
@@ -383,8 +470,28 @@
 		});
 
 		// Sent when an admin saves the settings.
-		socket.on('audioUpdate', configure);
+		socket.on('audioUpdate', function (data) {
+			updates += 1;
+			configure(data);
+		});
+
+		// Settings saved while this page was loading or disconnected never
+		// reached it, so ask for them whenever it connects.
+		socket.on('connect', askForSettings);
+		if (socket.connected) {
+			askForSettings();
+		}
 	});
+
+	function askForSettings() {
+		const before = updates;
+		socket.emit('plugins.audioControl.getConfig', {}, function (err, data) {
+			// Anything sent in the meantime is newer than this.
+			if (!err && before === updates) {
+				configure(data);
+			}
+		});
+	}
 
 	// Widgets and the nav get re-rendered on these, so update them.
 	$(window).on('action:ajaxify.end action:widgets.loaded', render);

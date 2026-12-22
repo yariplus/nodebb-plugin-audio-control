@@ -3,6 +3,7 @@
 const db         = require.main.require('./src/database')
 const meta       = require.main.require('./src/meta')
 const Sockets    = require.main.require('./src/socket.io/index')
+const SocketPlugins = require.main.require('./src/socket.io/plugins')
 const routeHelpers = require.main.require('./src/routes/helpers')
 const translator = require.main.require('./src/translator')
 const user       = require.main.require('./src/user')
@@ -38,6 +39,10 @@ exports.load = async (params) => {
 	}
 
 	routeHelpers.setupAdminPageRoute(params.router, '/admin/plugins/audio-control', render)
+
+	SocketPlugins.audioControl = {
+		getConfig: playerConfig,
+	}
 
 	await migrateSettings()
 }
@@ -139,9 +144,10 @@ exports.getWidgets = async (widgets) => {
 
 // client.js fills in the widget.
 exports.renderWidget = async (widget) => {
-	const { userLang } = await user.getSettings(widget.uid)
+	// The page's language: guests can get theirs from the browser.
+	const { userLang } = widget.templateData.config
 	widget.html = await app.renderAsync('widgets/audio-control', {
-		labels: await labels(WIDGET_LABELS, userLang),
+		labels: await labels(WIDGET_LABELS, userLang || meta.config.defaultLang),
 	})
 
 	return widget
