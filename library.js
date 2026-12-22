@@ -97,10 +97,17 @@ async function playerConfig () {
 	}
 }
 
-// The player gets its sources from the page config, so it works for guests
-// too (we can't message them individually over the socket).
+// The player gets its sources from the page config, so it works before the
+// socket connects. NodeBB before 4.14 translates the finished page, config
+// included, so a title like "[[global:home]]" would be translated there, and a
+// quote in the result breaks every page. client.js undoes the escaping.
 exports.configGet = async (config) => {
-	config.audioControl = await playerConfig()
+	const { sources, stream, title } = await playerConfig()
+	config.audioControl = {
+		sources: sources.map(source => translator.escape(source)),
+		stream,
+		title: translator.escape(title),
+	}
 
 	return config
 }
