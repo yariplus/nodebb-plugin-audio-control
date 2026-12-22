@@ -20,6 +20,13 @@ define('admin/plugins/audio-control', ['settings'], function (settings) {
 			save.prop('disabled', false);
 		});
 
+		// Enter in the title field submits the form, which would reload the page
+		// and lose the changes. Save instead.
+		form.on('submit', function (event) {
+			event.preventDefault();
+			save.get(0).click();
+		});
+
 		save.on('click', function () {
 			settings.save('audio-control', form, function (err) {
 				if (err) {
