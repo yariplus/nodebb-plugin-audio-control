@@ -23,4 +23,4 @@ The player shows the **Title** setting, or the current file name if that's blank
 
 ## Translations
 
-The strings are in `languages/en-GB/audio-control.json`. To add a language, copy that file to `languages/<code>/audio-control.json` (for example `languages/fr/audio-control.json`), translate the values, and rebuild NodeBB.
+The strings are in `languages/en-GB/audio-control.json`. To add a language, copy that file to `languages/<code>/audio-control.json` (for example `languages/fr/audio-control.json`), translate the values, then rebuild and restart NodeBB.

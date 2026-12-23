@@ -119,20 +119,11 @@
 	}
 
 	// Harmony marks the text of a link with .nav-text. Persona and Peace have it
-	// in a plain <span>, next to a badge with a component attribute, and don't
-	// handle long names, so mark it for our stylesheet.
+	// in a plain <span>, next to a badge with a component attribute.
 	function navText(link) {
-		const text = link.querySelector('.nav-text');
-		if (text) {
-			return text;
-		}
-		const span = Array.from(link.children).find(function (el) {
+		return link.querySelector('.nav-text') || Array.from(link.children).find(function (el) {
 			return el.matches('span:not([component])') && !el.childElementCount;
 		});
-		if (span) {
-			span.classList.add('audio-control-nav-text');
-		}
-		return span;
 	}
 
 	// Themes put the tooltip on the <li>, if the item has one. Bootstrap keeps the
@@ -168,6 +159,7 @@
 				i.className = icon;
 			}
 			if (span) {
+				span.classList.add('audio-control-nav-text');
 				span.textContent = text || link.dataset.audioControlText || '';
 			}
 			link.setAttribute('aria-label', text ? action + ': ' + text : action);
