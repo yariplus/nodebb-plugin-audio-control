@@ -12,7 +12,7 @@ const HASH = 'audio-control'
 
 let app
 
-// Translate labels on the server and pass them to the templates. 4.14 stopped
+// Translate labels on the server and pass them to the templates. 4.15 stopped
 // translating [[...]] tokens in rendered pages, and older versions don't have
 // the tx() helper, so this works across all of NodeBB 4.
 const ACP_LABELS = ['source', 'source-help', 'title', 'title-help', 'type', 'type-file', 'type-stream', 'type-help']
@@ -141,7 +141,9 @@ exports.getWidgets = async (widgets) => {
 		// The widgets page doesn't translate these.
 		name: 'Audio Control',
 		description: 'Audio player with track title, playlist controls and volume.',
-		content: await app.renderAsync('admin/widgets/audio-control', {
+		// In partials/, because the admin search lists every other admin template
+		// as a page.
+		content: await app.renderAsync('admin/partials/widgets/audio-control', {
 			labels: await labels(['widget-help'], meta.config.defaultLang),
 		}),
 	})

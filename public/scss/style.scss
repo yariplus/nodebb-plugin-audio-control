@@ -39,13 +39,15 @@
 	color: var(--bs-dark);
 }
 
-.audio-control-nav-text {
+// Long names go on a second line in the menus. Harmony's sidebar and Persona's
+// top bar shorten them.
+.audio-control-nav-text:not(.text-truncate) {
+	white-space: normal;
 	overflow-wrap: anywhere;
 
-	// Persona's top bar. Menus have room for a second line.
 	.navbar-nav & {
 		display: inline-block;
-		max-width: 14rem;
+		max-width: min(14rem, 14vw);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
