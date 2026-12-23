@@ -136,16 +136,16 @@ exports.addNavigation = async (header) => {
 }
 
 exports.getWidgets = async (widgets) => {
+	const { widgetHelp } = await labels(['widget-help'], meta.config.defaultLang)
+
 	widgets.push({
 		widget: 'audio-control',
 		// The widgets page doesn't translate these.
 		name: 'Audio Control',
 		description: 'Audio player with track title, playlist controls and volume.',
-		// In partials/, because the admin search lists every other admin template
-		// as a page.
-		content: await app.renderAsync('admin/partials/widgets/audio-control', {
-			labels: await labels(['widget-help'], meta.config.defaultLang),
-		}),
+		// Not a template: until NodeBB is rebuilt after an update, a new one is
+		// missing, and that breaks the widgets page for every plugin.
+		content: `<p class="form-text">${widgetHelp}</p>`,
 	})
 
 	return widgets
